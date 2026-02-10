@@ -33,6 +33,8 @@
 /* Includes ------------------------------------------------------------------*/
 #include "usbd_uvc_if.h"
 
+#define UVC_TX_BUF_SIZE   (64 * 1024)   // must be >= largest frame size
+static uint8_t uvc_tx_buf[UVC_TX_BUF_SIZE];
 #ifdef USART_DEBUG
 #define DEBUG_PRINTF(...) printf( __VA_ARGS__);
 #else
@@ -528,10 +530,26 @@ static int8_t UVC_Receive_FS (uint8_t* Buf, uint32_t *Len)
 uint8_t UVC_Transmit_FS(uint8_t* Buf, uint16_t Len)
 {
   uint8_t result = USBD_OK;
+
   /* USER CODE BEGIN 7 */
-  USBD_UVC_SetTxBuffer(hUsbDevice_0, Buf, Len);   
+
+  if (Len > UVC_TX_BUF_SIZE) {
+      return USBD_FAIL;
+  }
+
+  // Prevent overlapping USB transfers (very important)
+  if (USBD_UVC_GetTxState(hUsbDevice_0) != 0) {
+      return USBD_BUSY;
+  }
+
+  // Copy frame into stable memory that USB can safely read
+  memcpy(uvc_tx_buf, Buf, Len);
+
+  USBD_UVC_SetTxBuffer(hUsbDevice_0, uvc_tx_buf, Len);
   result = USBD_UVC_TransmitPacket(hUsbDevice_0);
-  /* USER CODE END 7 */ 
+
+  /* USER CODE END 7 */
+
   return result;
 }
 
